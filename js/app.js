@@ -16,6 +16,7 @@ import { setServices, upcomingDays, configFor, serviceFor, dayLabel as dayLabelF
 import { DEMO_CHURCH } from "./demo-data.js";
 import { pushState, turnOn, turnOff, resync, askPermission } from "./push.js";
 import { approvalPings } from "./notify.js";
+import { seasonFor, snowWanted, setSnow, syncSnow, hideGreeting } from "./season.js";
 import { withVan, profilesForDay, findVan, VAN_CHECKS } from "./van.js";
 
 const root = document.getElementById("app");
@@ -35,6 +36,10 @@ const S = {
 function render() {
   S.now = new Date();
   S.todayISO = toISO(S.now);
+  // Christmas look, Dec 1 - Jan 6 (turns itself off afterwards).
+  S.season = seasonFor(S.now);
+  if (S.season) document.documentElement.dataset.season = S.season; else delete document.documentElement.dataset.season;
+  syncSnow(S.season === "christmas" && snowWanted());
   let inner;
   if (!S.session) {
     inner = S.screen === "picker" && S.demoPeople ? demoPickerView(S) : S.screen === "signin" ? signInView(S) : landingView(S);
@@ -58,7 +63,7 @@ const say = (msg) => { S.toast = msg; };
 // After anything that may notify someone, ask the sender to deliver what's waiting (a moment later,
 // so several quick changes go out together). Clicks that only look at things don't.
 const READ_ONLY = new Set(["home", "demo-start", "goto-signin", "reg-back", "reg-role", "signin-reset", "tab", "pick-sunday", "copy",
-  "export-people", "export-backup", "view-plan", "hide-plan", "copy-from", "reset-driver-msg", "edit", "edit-cancel", "refresh-now", "push-later", "viewas", "signout"]);
+  "export-people", "export-backup", "view-plan", "hide-plan", "copy-from", "reset-driver-msg", "toggle-snow", "hide-greeting", "edit", "edit-cancel", "refresh-now", "push-later", "viewas", "signout"]);
 let flushTimer = null;
 function flushSoon() {
   if (!S.session || typeof store?.flushPush !== "function") return;
@@ -529,6 +534,8 @@ const actions = {
     S.remindResult = { group: d.group, sent: Number(sent) || 0, others: list.filter((p) => !on.has(p.id)) };
   },
   async "van-receipt"(d) { await store.vanLogReceipt(d.id); await reload(); say("Receipt marked as given to the secretary."); },
+  "toggle-snow"() { setSnow(!snowWanted()); },
+  "hide-greeting"() { hideGreeting(S.now); },
   async "push-off"() { S.push = await turnOff(store); say("Notifications turned off for this device."); },
   "push-later"() { S.pushLater = true; try { localStorage.setItem("cgc-push-later", "1"); } catch {} say("No problem. You can turn notifications on any time from My details."); },
   async "remove-person"(d) {

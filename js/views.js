@@ -11,6 +11,7 @@ import { driverIssue } from "./matching.js";
 import { groupCars } from "./planner.js";
 import { findVan, vanDriverFor, vanShiftFor, profilesForDay, withVan, VAN_MAX_SEATS, VAN_CHECKS, FUEL_LEVELS } from "./van.js";
 import * as T from "./texts.js";
+import { greetingHidden, snowWanted } from "./season.js";
 
 export const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -75,13 +76,31 @@ export function shell(S, inner) {
         S.demoPeople ? `<label>View as <select data-act-change="viewas">${S.demoPeople.map((p) =>
           `<option value="${esc(p.id)}" ${S.session?.userId === p.id ? "selected" : ""}>${esc(p.name)} (${esc(p.role)})</option>`).join("")}</select></label>` : ""}</div>`
     : "";
+  const xmas = S.season === "christmas";
   return `${demo}
   <header class="top">
     <a class="brand" href="#" data-act="home"><img src="assets/logo.png" alt="" width="36" height="36"><span>${esc(S.config.appName)}</span></a>
     <div class="topright">${who}${S.session ? btn("Sign out", "signout", {}, "link") : ""}</div>
+    ${xmas ? `<div class="lights" aria-hidden="true"></div>` : ""}
   </header>
-  <main>${S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : ""}${S.error ? banner("err", esc(S.error)) : ""}${inner}</main>
-  <footer>${esc(S.config.churchName)} · Sunday service ${esc(fmtMin(toMin(S.config.service.time)))}</footer>`;
+  <main>${S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : ""}${S.error ? banner("err", esc(S.error)) : ""}${xmas ? christmasGreeting(S) : ""}${inner}</main>
+  <footer>${esc(S.config.churchName)} · Sunday service ${esc(fmtMin(toMin(S.config.service.time)))}${xmas ? ` · <button class="btn link" type="button" data-act="toggle-snow">${snowWanted() ? "Turn snow off" : "Turn snow on"}</button>` : ""}</footer>`;
+}
+
+// A Christmas greeting at the top (Dec 1 - Jan 6), with the season's special services. Hideable.
+const STAR = `<svg class="star" aria-hidden="true" viewBox="0 0 24 24" width="26" height="26"><path d="M12 2.5l2.7 6.1 6.6.6-5 4.4 1.5 6.5L12 16.8 6.2 20.1l1.5-6.5-5-4.4 6.6-.6z" fill="currentColor"></path></svg>`;
+function christmasGreeting(S) {
+  if (greetingHidden(S.now)) return "";
+  const name = S.me?.name ? `, ${esc(firstName(S.me.name))}` : "";
+  const role = S.me?.role;
+  const thanks = role === "driver" ? "Thank you for driving people to church this season."
+    : role === "leader" ? "Thank you for leading the transport team this season."
+    : role === "rider" ? "We'd love to bring you to church this Christmas."
+    : "Need a ride to a Christmas service? We'd love to bring you.";
+  const specials = S.session ? (S.sundays || []).filter((d) => { const s = serviceFor(d); return !s.cancelled && (s.special || s.differs); }) : [];
+  const list = specials.length ? `<p class="small">Christmas services: ${specials.map((d) => `<strong>${esc(serviceFor(d).title)}</strong>, ${esc(fmtDate(d, { weekday: "short", month: "short", day: "numeric" }))} at ${esc(timeLabel(d))}`).join(" · ")}</p>` : "";
+  return `<section class="xmas" aria-label="Christmas greeting">${STAR}<div><p class="xmas-title">Merry Christmas${name}!</p><p class="small">${esc(thanks)}</p>${list}</div>
+    ${S.session ? `<button class="btn link xmas-hide" type="button" data-act="hide-greeting" aria-label="Hide the Christmas greeting">Hide</button>` : ""}</section>`;
 }
 
 export function landingView(S) {
