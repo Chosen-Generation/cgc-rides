@@ -79,7 +79,7 @@ export function shell(S, inner) {
   const xmas = S.season === "christmas";
   return `${demo}
   <header class="top">
-    <a class="brand" href="#" data-act="home"><img src="assets/logo.png" alt="" width="36" height="36"><span>${esc(S.config.appName)}</span></a>
+    <a class="brand" href="#" data-act="home">${logoImg(S, 36)}<span>${esc(S.config.appName)}</span></a>
     <div class="topright">${who}${S.session ? btn("Sign out", "signout", {}, "link") : ""}</div>
     ${xmas ? `<div class="lights" aria-hidden="true"></div>` : ""}
   </header>
@@ -88,6 +88,9 @@ export function shell(S, inner) {
 }
 
 // A Christmas greeting at the top (Dec 1 - Jan 6), with the season's special services. Hideable.
+// A Santa hat that sits on the logo during the Christmas season.
+const HAT = `<svg class="hat" aria-hidden="true" viewBox="0 0 64 56"><path d="M8 44 C14 22 28 8 46 10 C54 11 58 18 56 26 C52 20 46 18 40 22 C34 28 30 36 30 44 Z" fill="#D7263D"></path><path d="M30 44 C30 36 34 28 40 22 C36 30 35 37 36 44 Z" fill="#A91D30"></path><rect x="4" y="40" width="40" height="11" rx="5.5" fill="#FFFFFF"></rect><circle cx="56" cy="27" r="6.5" fill="#FFFFFF"></circle></svg>`;
+export const logoImg = (S, size, alt = "") => `<span class="logo-wrap${S.season === "christmas" ? " hatted" : ""}" style="width:${size}px;height:${size}px"><img src="assets/logo.png" alt="${esc(alt)}" width="${size}" height="${size}">${S.season === "christmas" ? HAT : ""}</span>`;
 const STAR = `<svg class="star" aria-hidden="true" viewBox="0 0 24 24" width="26" height="26"><path d="M12 2.5l2.7 6.1 6.6.6-5 4.4 1.5 6.5L12 16.8 6.2 20.1l1.5-6.5-5-4.4 6.6-.6z" fill="currentColor"></path></svg>`;
 function christmasGreeting(S) {
   if (greetingHidden(S.now)) return "";
@@ -105,7 +108,7 @@ function christmasGreeting(S) {
 
 export function landingView(S) {
   return `<section class="hero">
-    <img src="assets/logo.png" alt="Chosen Generation Church crown" width="96" height="96">
+    ${logoImg(S, 96, "Chosen Generation Church crown")}
     <h1>Nobody in this church walks alone — including to the front door.</h1>
     <p class="lede">A ride to church shouldn't be the reason someone misses it. We match riders with drivers who are already headed their way.</p>
     <div class="stack">

@@ -133,3 +133,7 @@ textarea{font:inherit}
 .xmas .btn.link.xmas-hide{color:#FBF6EE;flex:none;min-height:44px}
 canvas.snow{position:fixed;inset:0;pointer-events:none;z-index:4}
 @media (prefers-reduced-motion:reduce){.top .lights{animation:none}}
+.logo-wrap{position:relative;display:inline-block;flex:none;vertical-align:middle}
+.logo-wrap img{display:block;border-radius:50%;background:#fff}
+.logo-wrap .hat{position:absolute;width:78%;left:24%;top:-42%;transform:rotate(18deg);filter:drop-shadow(0 1px 1px rgba(0,0,0,.25));pointer-events:none}
+.hero .logo-wrap{margin:1.2rem auto .4rem;display:block}

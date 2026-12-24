@@ -43,11 +43,11 @@ function startSnow() {
     w = window.innerWidth; h = window.innerHeight;
     c.width = w * dpr; c.height = h * dpr; c.style.width = `${w}px`; c.style.height = `${h}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const want = Math.round(Math.min(70, (w * h) / 16000));
+    const want = Math.round(Math.min(90, (w * h) / 9000));
     while (flakes.length < want) flakes.push(newFlake(true));
     flakes.length = want;
   };
-  const newFlake = (anywhere) => ({ x: Math.random() * w, y: anywhere ? Math.random() * h : -6, r: 1 + Math.random() * 2.4, vy: 14 + Math.random() * 26, sway: Math.random() * Math.PI * 2, a: 0.35 + Math.random() * 0.45 });
+  const newFlake = (anywhere) => ({ x: Math.random() * w, y: anywhere ? Math.random() * h : -6, r: 1.6 + Math.random() * 2.8, vy: 16 + Math.random() * 30, sway: Math.random() * Math.PI * 2, a: 0.55 + Math.random() * 0.4 });
   const tick = (t) => {
     const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t;
     ctx.clearRect(0, 0, w, h);
@@ -56,10 +56,17 @@ function startSnow() {
       if (f.y > h + 6) Object.assign(f, newFlake(false));
       ctx.globalAlpha = f.a;
       ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+      if (edge) { ctx.lineWidth = 0.8; ctx.stroke(); } // a soft edge so white flakes show on the light background
     }
     raf = requestAnimationFrame(tick);
   };
-  const colour = () => { ctx.fillStyle = window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "#ffffff" : "#c9d6e3"; };
+  let edge = false;
+  const colour = () => {
+    const dark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "rgba(110,140,170,.55)";
+    edge = !dark;
+  };
   const onVis = () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else if (!raf) { last = 0; raf = requestAnimationFrame(tick); } };
   resize(); colour();
   window.addEventListener("resize", resize);
