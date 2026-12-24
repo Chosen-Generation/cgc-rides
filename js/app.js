@@ -16,7 +16,7 @@ import { setServices, upcomingDays, configFor, serviceFor, dayLabel as dayLabelF
 import { DEMO_CHURCH } from "./demo-data.js";
 import { pushState, turnOn, turnOff, resync, askPermission } from "./push.js";
 import { approvalPings } from "./notify.js";
-import { seasonFor, snowWanted, setSnow, syncSnow, hideGreeting } from "./season.js";
+import { seasonInfo, snowWanted, setSnow, syncSnow, hideGreeting, burst } from "./season.js";
 import { withVan, profilesForDay, findVan, VAN_CHECKS } from "./van.js";
 
 const root = document.getElementById("app");
@@ -37,9 +37,11 @@ function render() {
   S.now = new Date();
   S.todayISO = toISO(S.now);
   // Christmas look, Dec 1 - Jan 6 (turns itself off afterwards).
-  S.season = seasonFor(S.now);
+  // Seasonal look (turns itself on and off by the church calendar; see season.js).
+  S.seasonInfo = seasonInfo(S.now);
+  S.season = S.seasonInfo?.look || null;
   if (S.season) document.documentElement.dataset.season = S.season; else delete document.documentElement.dataset.season;
-  syncSnow(S.season === "christmas" && snowWanted());
+  syncSnow(S.seasonInfo && snowWanted() ? S.seasonInfo.ambient : null);
   let inner;
   if (!S.session) {
     inner = S.screen === "picker" && S.demoPeople ? demoPickerView(S) : S.screen === "signin" ? signInView(S) : landingView(S);
@@ -59,6 +61,8 @@ function render() {
 }
 
 const say = (msg) => { S.toast = msg; };
+/** A short seasonal burst for a happy moment (only in a season, and only if effects are on). */
+const celebrate = () => setTimeout(() => burst(S.seasonInfo?.burst), 120);
 
 // After anything that may notify someone, ask the sender to deliver what's waiting (a moment later,
 // so several quick changes go out together). Clicks that only look at things don't.
@@ -309,6 +313,7 @@ async function persistPlan(status) {
   }
   S.planView = null;
   await reload();
+  if (status === "approved") celebrate();
 }
 
 function adoptResult(res, status, { auto = false } = {}) {
@@ -669,7 +674,7 @@ async function onSubmit(form) {
   const kind = form.dataset.form;
   if (kind === "signin") { const email = new FormData(form).get("email").toString().trim(); await store.signIn(email); S.signInSent = email; return; }
   if (kind === "code") { await store.verifyCode(S.signInSent, new FormData(form).get("code").toString().trim()); S.signInSent = ""; S.session = store.session(); await reload(); return; }
-  if (kind === "request") { const f = new FormData(form); await store.requestRide(form.dataset.sunday, { rideHome: f.get("rideHome") === "on", note: (f.get("note") || "").toString().trim() || null, extraPeople: Math.max(0, Math.min(10, Number(f.get("extraPeople")) || 0)), canSplit: f.get("canSplit") === "on" }); await reload(); say("Request sent. We'll confirm your driver after requests close."); return; }
+  if (kind === "request") { const f = new FormData(form); await store.requestRide(form.dataset.sunday, { rideHome: f.get("rideHome") === "on", note: (f.get("note") || "").toString().trim() || null, extraPeople: Math.max(0, Math.min(10, Number(f.get("extraPeople")) || 0)), canSplit: f.get("canSplit") === "on" }); await reload(); say("Request sent. We'll confirm your driver after requests close."); celebrate(); return; }
   if (kind === "help") { await findHelpers(form); return; }
   if (kind === "service") { await saveServiceForm(form); return; }
   if (kind === "help-ask") { await askInApp(form); return; }
@@ -797,6 +802,7 @@ async function onSubmit(form) {
       ? (patch.role === "driver" ? `You're registered. Your address is confirmed${patch.neighbourhood ? ` (${patch.neighbourhood})` : ""}.`
         : "You're registered! One more step: tap \"I need a ride\" under each Sunday you need a ride.")
       : "Saved.");
+    if (registering) celebrate();
   }
 }
 

@@ -77,14 +77,15 @@ export function shell(S, inner) {
           `<option value="${esc(p.id)}" ${S.session?.userId === p.id ? "selected" : ""}>${esc(p.name)} (${esc(p.role)})</option>`).join("")}</select></label>` : ""}</div>`
     : "";
   const xmas = S.season === "christmas";
+  const seasonal = !!S.seasonInfo;
   return `${demo}
   <header class="top">
     <a class="brand" href="#" data-act="home">${logoImg(S, 36)}<span>${esc(S.config.appName)}</span></a>
     <div class="topright">${who}${S.session ? btn("Sign out", "signout", {}, "link") : ""}</div>
     ${xmas ? `<div class="lights" aria-hidden="true"></div>` : ""}
   </header>
-  <main>${S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : ""}${S.error ? banner("err", esc(S.error)) : ""}${xmas ? christmasGreeting(S) : ""}${inner}</main>
-  <footer>${esc(S.config.churchName)} · Sunday service ${esc(fmtMin(toMin(S.config.service.time)))}${xmas ? ` · <button class="btn link" type="button" data-act="toggle-snow">${snowWanted() ? "Turn snow off" : "Turn snow on"}</button>` : ""}</footer>`;
+  <main>${S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : ""}${S.error ? banner("err", esc(S.error)) : ""}${seasonal ? christmasGreeting(S) : ""}${inner}</main>
+  <footer>${esc(S.config.churchName)} · Sunday service ${esc(fmtMin(toMin(S.config.service.time)))}${seasonal ? ` · <button class="btn link" type="button" data-act="toggle-snow">${snowWanted() ? "Turn seasonal effects off" : "Turn seasonal effects on"}</button>` : ""}</footer>`;
 }
 
 // A Christmas greeting at the top (Dec 1 - Jan 6), with the season's special services. Hideable.
@@ -96,13 +97,15 @@ function christmasGreeting(S) {
   if (greetingHidden(S.now)) return "";
   const name = S.me?.name ? `, ${esc(firstName(S.me.name))}` : "";
   const role = S.me?.role;
+  const info = S.seasonInfo || { key: "christmas", hello: "Merry Christmas" };
+  const occasion = { christmas: "this Christmas", newyear: "in the new year", thanksgiving: "this Thanksgiving", easter: "this Easter" }[info.key] || "";
   const thanks = role === "driver" ? "Thank you for driving people to church this season."
     : role === "leader" ? "Thank you for leading the transport team this season."
-    : role === "rider" ? "We'd love to bring you to church this Christmas."
-    : "Need a ride to a Christmas service? We'd love to bring you.";
+    : role === "rider" ? `We'd love to bring you to church ${occasion}.`
+    : `Need a ride to church ${occasion}? We'd love to bring you.`;
   const specials = S.session ? (S.sundays || []).filter((d) => { const s = serviceFor(d); return !s.cancelled && (s.special || s.differs); }) : [];
-  const list = specials.length ? `<p class="small">Christmas services: ${specials.map((d) => `<strong>${esc(serviceFor(d).title)}</strong>, ${esc(fmtDate(d, { weekday: "short", month: "short", day: "numeric" }))} at ${esc(timeLabel(d))}`).join(" · ")}</p>` : "";
-  return `<section class="xmas" aria-label="Christmas greeting">${STAR}<div><p class="xmas-title">Merry Christmas${name}!</p><p class="small">${esc(thanks)}</p>${list}</div>
+  const list = specials.length ? `<p class="small">${info.key === "christmas" || info.key === "newyear" ? "Christmas services" : "Special services"}: ${specials.map((d) => `<strong>${esc(serviceFor(d).title)}</strong>, ${esc(fmtDate(d, { weekday: "short", month: "short", day: "numeric" }))} at ${esc(timeLabel(d))}`).join(" · ")}</p>` : "";
+  return `<section class="xmas xmas-${esc(info.key)}" aria-label="Seasonal greeting">${STAR}<div><p class="xmas-title">${esc(info.hello)}${name}!</p><p class="small">${esc(thanks)}</p>${list}</div>
     ${S.session ? `<button class="btn link xmas-hide" type="button" data-act="hide-greeting" aria-label="Hide the Christmas greeting">Hide</button>` : ""}</section>`;
 }
 
