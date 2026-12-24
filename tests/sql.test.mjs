@@ -689,3 +689,11 @@ test("drivers can say they're willing to drive the van and offer for a day", asy
   assert.deepEqual({ ...row[0] }, { available: false, van_ok: true });
   assert.equal((await q("select van_willing from profiles where id=$1", [me]))[0].van_willing, true);
 });
+
+test("app settings: everyone can read; only leaders change the seasonal look", async () => {
+  await assert.rejects(() => as("vr", () => q("select set_app_setting('seasonal_effects','false'::jsonb)")), /Only leaders/);
+  await assert.rejects(() => as("leader", () => q("select set_app_setting('anything','1'::jsonb)")), /Unknown setting/);
+  await as("leader", () => q("select set_app_setting('seasonal_effects','false'::jsonb)"));
+  const rows = await as("vr", () => q("select key, value from app_settings"));
+  assert.deepEqual(rows.map((r) => [r.key, r.value]), [["seasonal_effects", false]]);
+});

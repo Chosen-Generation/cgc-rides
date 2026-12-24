@@ -16,6 +16,7 @@ import { setServices, upcomingDays, configFor, serviceFor, dayLabel as dayLabelF
 import { DEMO_CHURCH } from "./demo-data.js";
 import { pushState, turnOn, turnOff, resync, askPermission } from "./push.js";
 import { approvalPings } from "./notify.js";
+import { seasonInfo, snowWanted, setChurchSeasonal, syncSnow, hideGreeting, burst } from "./season.js";
 import { withVan, profilesForDay, findVan, VAN_CHECKS } from "./van.js";
 
 const root = document.getElementById("app");
@@ -35,6 +36,14 @@ const S = {
 function render() {
   S.now = new Date();
   S.todayISO = toISO(S.now);
+  // Christmas look, Dec 1 - Jan 6 (turns itself off afterwards).
+  // Seasonal look (turns itself on and off by the church calendar; see season.js).
+  setChurchSeasonal(S.settings?.seasonal_effects);
+  S.seasonInfo = S.settings?.seasonal_effects === false ? null : seasonInfo(S.now);
+  S.seasonComing = seasonInfo(S.now); // what the season would be (for the leaders' switch)
+  S.season = S.seasonInfo?.look || null;
+  if (S.season) document.documentElement.dataset.season = S.season; else delete document.documentElement.dataset.season;
+  syncSnow(S.seasonInfo && snowWanted() ? S.seasonInfo.ambient : null);
   let inner;
   if (!S.session) {
     inner = S.screen === "picker" && S.demoPeople ? demoPickerView(S) : S.screen === "signin" ? signInView(S) : landingView(S);
@@ -54,11 +63,13 @@ function render() {
 }
 
 const say = (msg) => { S.toast = msg; };
+/** A short seasonal burst for a happy moment (only in a season, and only if effects are on). */
+const celebrate = () => setTimeout(() => burst(S.seasonInfo?.burst), 120);
 
 // After anything that may notify someone, ask the sender to deliver what's waiting (a moment later,
 // so several quick changes go out together). Clicks that only look at things don't.
 const READ_ONLY = new Set(["home", "demo-start", "goto-signin", "reg-back", "reg-role", "signin-reset", "tab", "pick-sunday", "copy",
-  "export-people", "export-backup", "view-plan", "hide-plan", "copy-from", "reset-driver-msg", "edit", "edit-cancel", "refresh-now", "push-later", "viewas", "signout"]);
+  "export-people", "export-backup", "view-plan", "hide-plan", "copy-from", "reset-driver-msg", "hide-greeting", "edit", "edit-cancel", "refresh-now", "push-later", "viewas", "signout"]);
 let flushTimer = null;
 function flushSoon() {
   if (!S.session || typeof store?.flushPush !== "function") return;
@@ -167,6 +178,7 @@ async function autoUpdatePlan() {
 }
 
 async function load() {
+  S.settings = await store.appSettings().catch(() => ({}));
   S.services = await store.services();
   setServices(S.services);
   S.sundays = upcomingDays(CONFIG.weeksAhead, new Date());
@@ -304,6 +316,7 @@ async function persistPlan(status) {
   }
   S.planView = null;
   await reload();
+  if (status === "approved") celebrate();
 }
 
 function adoptResult(res, status, { auto = false } = {}) {
@@ -529,6 +542,13 @@ const actions = {
     S.remindResult = { group: d.group, sent: Number(sent) || 0, others: list.filter((p) => !on.has(p.id)) };
   },
   async "van-receipt"(d) { await store.vanLogReceipt(d.id); await reload(); say("Receipt marked as given to the secretary."); },
+  async "seasonal-set"(d) {
+    const on = d.to === "on";
+    await store.setAppSetting("seasonal_effects", on);
+    S.settings = { ...(S.settings || {}), seasonal_effects: on };
+    say(on ? "The seasonal look is on for everyone." : "The seasonal look is off for everyone.");
+  },
+  "hide-greeting"() { hideGreeting(S.now); },
   async "push-off"() { S.push = await turnOff(store); say("Notifications turned off for this device."); },
   "push-later"() { S.pushLater = true; try { localStorage.setItem("cgc-push-later", "1"); } catch {} say("No problem. You can turn notifications on any time from My details."); },
   async "remove-person"(d) {
@@ -662,7 +682,7 @@ async function onSubmit(form) {
   const kind = form.dataset.form;
   if (kind === "signin") { const email = new FormData(form).get("email").toString().trim(); await store.signIn(email); S.signInSent = email; return; }
   if (kind === "code") { await store.verifyCode(S.signInSent, new FormData(form).get("code").toString().trim()); S.signInSent = ""; S.session = store.session(); await reload(); return; }
-  if (kind === "request") { const f = new FormData(form); await store.requestRide(form.dataset.sunday, { rideHome: f.get("rideHome") === "on", note: (f.get("note") || "").toString().trim() || null, extraPeople: Math.max(0, Math.min(10, Number(f.get("extraPeople")) || 0)), canSplit: f.get("canSplit") === "on" }); await reload(); say("Request sent. We'll confirm your driver after requests close."); return; }
+  if (kind === "request") { const f = new FormData(form); await store.requestRide(form.dataset.sunday, { rideHome: f.get("rideHome") === "on", note: (f.get("note") || "").toString().trim() || null, extraPeople: Math.max(0, Math.min(10, Number(f.get("extraPeople")) || 0)), canSplit: f.get("canSplit") === "on" }); await reload(); say("Request sent. We'll confirm your driver after requests close."); celebrate(); return; }
   if (kind === "help") { await findHelpers(form); return; }
   if (kind === "service") { await saveServiceForm(form); return; }
   if (kind === "help-ask") { await askInApp(form); return; }
@@ -790,6 +810,7 @@ async function onSubmit(form) {
       ? (patch.role === "driver" ? `You're registered. Your address is confirmed${patch.neighbourhood ? ` (${patch.neighbourhood})` : ""}.`
         : "You're registered! One more step: tap \"I need a ride\" under each Sunday you need a ride.")
       : "Saved.");
+    if (registering) celebrate();
   }
 }
 
@@ -1010,6 +1031,7 @@ window.addEventListener("focus", () => refreshNow());
       const { createLiveStore } = await import("./store-live.js");
       store = await createLiveStore(CONFIG);
     }
+    S.settings = await store.appSettings().catch(() => ({})); // the seasonal look, even before signing in
     await store.init(() => guarded(async () => { S.session = store.session(); if (S.session) await reload(); }));
     S.session = store.session();
     if (S.session) { await reload(); S.lastSync = new Date(); }

@@ -356,6 +356,8 @@ export function createDemoStore({ now = () => new Date() } = {}) {
 
     // ---- services (leader changes to a day; everyone can read them)
     async services() { return fresh(db.services); },
+    async appSettings() { return { ...(db.settings || {}) }; },
+    async setAppSetting(key, value) { need(isLeader(), "Only leaders can change this."); db.settings = { ...(db.settings || {}), [key]: value }; },
     async saveService(row) {
       need(isLeader(), "Only the transport leader can change services.");
       db.services = db.services.filter((x) => x.date !== row.date).concat([fresh(row)]);

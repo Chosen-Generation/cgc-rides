@@ -11,6 +11,7 @@ import { driverIssue } from "./matching.js";
 import { groupCars } from "./planner.js";
 import { findVan, vanDriverFor, vanShiftFor, profilesForDay, withVan, VAN_MAX_SEATS, VAN_CHECKS, FUEL_LEVELS } from "./van.js";
 import * as T from "./texts.js";
+import { greetingHidden } from "./season.js";
 
 export const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -75,18 +76,42 @@ export function shell(S, inner) {
         S.demoPeople ? `<label>View as <select data-act-change="viewas">${S.demoPeople.map((p) =>
           `<option value="${esc(p.id)}" ${S.session?.userId === p.id ? "selected" : ""}>${esc(p.name)} (${esc(p.role)})</option>`).join("")}</select></label>` : ""}</div>`
     : "";
+  const xmas = S.season === "christmas";
+  const seasonal = !!S.seasonInfo;
   return `${demo}
   <header class="top">
-    <a class="brand" href="#" data-act="home"><img src="assets/logo.png" alt="" width="36" height="36"><span>${esc(S.config.appName)}</span></a>
+    <a class="brand" href="#" data-act="home">${logoImg(S, 36)}<span>${esc(S.config.appName)}</span></a>
     <div class="topright">${who}${S.session ? btn("Sign out", "signout", {}, "link") : ""}</div>
+    ${xmas ? `<div class="lights" aria-hidden="true"></div>` : ""}
   </header>
-  <main>${S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : ""}${S.error ? banner("err", esc(S.error)) : ""}${inner}</main>
+  <main>${S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : ""}${S.error ? banner("err", esc(S.error)) : ""}${seasonal ? christmasGreeting(S) : ""}${inner}</main>
   <footer>${esc(S.config.churchName)} · Sunday service ${esc(fmtMin(toMin(S.config.service.time)))}</footer>`;
+}
+
+// A Christmas greeting at the top (Dec 1 - Jan 6), with the season's special services. Hideable.
+// A Santa hat that sits on the logo during the Christmas season.
+const HAT = `<svg class="hat" aria-hidden="true" viewBox="0 0 64 56"><path d="M8 44 C14 22 28 8 46 10 C54 11 58 18 56 26 C52 20 46 18 40 22 C34 28 30 36 30 44 Z" fill="#D7263D"></path><path d="M30 44 C30 36 34 28 40 22 C36 30 35 37 36 44 Z" fill="#A91D30"></path><rect x="4" y="40" width="40" height="11" rx="5.5" fill="#FFFFFF"></rect><circle cx="56" cy="27" r="6.5" fill="#FFFFFF"></circle></svg>`;
+export const logoImg = (S, size, alt = "") => `<span class="logo-wrap${S.season === "christmas" ? " hatted" : ""}" style="width:${size}px;height:${size}px"><img src="assets/logo.png" alt="${esc(alt)}" width="${size}" height="${size}">${S.season === "christmas" ? HAT : ""}</span>`;
+const STAR = `<svg class="star" aria-hidden="true" viewBox="0 0 24 24" width="26" height="26"><path d="M12 2.5l2.7 6.1 6.6.6-5 4.4 1.5 6.5L12 16.8 6.2 20.1l1.5-6.5-5-4.4 6.6-.6z" fill="currentColor"></path></svg>`;
+function christmasGreeting(S) {
+  if (greetingHidden(S.now)) return "";
+  const name = S.me?.name ? `, ${esc(firstName(S.me.name))}` : "";
+  const role = S.me?.role;
+  const info = S.seasonInfo || { key: "christmas", hello: "Merry Christmas" };
+  const occasion = { christmas: "this Christmas", newyear: "in the new year", thanksgiving: "this Thanksgiving", easter: "this Easter" }[info.key] || "";
+  const thanks = role === "driver" ? "Thank you for driving people to church this season."
+    : role === "leader" ? "Thank you for leading the transport team this season."
+    : role === "rider" ? `We'd love to bring you to church ${occasion}.`
+    : `Need a ride to church ${occasion}? We'd love to bring you.`;
+  const specials = S.session ? (S.sundays || []).filter((d) => { const s = serviceFor(d); return !s.cancelled && (s.special || s.differs); }) : [];
+  const list = specials.length ? `<p class="small">${info.key === "christmas" || info.key === "newyear" ? "Christmas services" : "Special services"}: ${specials.map((d) => `<strong>${esc(serviceFor(d).title)}</strong>, ${esc(fmtDate(d, { weekday: "short", month: "short", day: "numeric" }))} at ${esc(timeLabel(d))}`).join(" · ")}</p>` : "";
+  return `<section class="xmas xmas-${esc(info.key)}" aria-label="Seasonal greeting">${STAR}<div><p class="xmas-title">${esc(info.hello)}${name}!</p><p class="small">${esc(thanks)}</p>${list}</div>
+    ${S.session ? `<button class="btn link xmas-hide" type="button" data-act="hide-greeting" aria-label="Hide the Christmas greeting">Hide</button>` : ""}</section>`;
 }
 
 export function landingView(S) {
   return `<section class="hero">
-    <img src="assets/logo.png" alt="Chosen Generation Church crown" width="96" height="96">
+    ${logoImg(S, 96, "Chosen Generation Church crown")}
     <h1>Nobody in this church walks alone — including to the front door.</h1>
     <p class="lede">A ride to church shouldn't be the reason someone misses it. We match riders with drivers who are already headed their way.</p>
     <div class="stack">
@@ -995,6 +1020,16 @@ function serviceForm(S) {
   </form>`;
 }
 
+// Leaders: the church-wide switch for the seasonal look.
+function seasonalSwitch(S) {
+  const coming = S.seasonComing;
+  const on = S.settings?.seasonal_effects !== false;
+  const name = coming ? { christmas: "Christmas", newyear: "New Year", thanksgiving: "Thanksgiving", easter: "Easter" }[coming.key] : null;
+  return `<article class="card soft"><h3>Seasonal look</h3>
+    <p class="small">${name ? `It's ${esc(name)} season: ` : ""}${on ? "the seasonal look is <strong>on</strong> for everyone" : "the seasonal look is <strong>off</strong> for everyone"}. It covers the greeting card, the lights and snow (or leaves), the Santa hat and the short bursts when someone asks for a ride. It turns itself on and off with the church calendar (Christmas, New Year, Thanksgiving, Easter); this switch overrides it.</p>
+    ${btn(on ? "Turn off for everyone" : "Turn on for everyone", "seasonal-set", { to: on ? "off" : "on" }, on ? "" : "primary")}</article>`;
+}
+
 function servicesTab(S) {
   const days = upcomingDays(8, S.now);
   const rows = days.map((day) => {
@@ -1014,6 +1049,7 @@ function servicesTab(S) {
     <h3>Next 8 weeks</h3>
     <ul class="plain">${rows}</ul>
     <p class="small muted">After a change, send the announcement from the Texts tab to the Chosen group chat.</p>
+    ${seasonalSwitch(S)}
   </section>`;
 }
 
