@@ -16,7 +16,7 @@ import { setServices, upcomingDays, configFor, serviceFor, dayLabel as dayLabelF
 import { DEMO_CHURCH } from "./demo-data.js";
 import { pushState, turnOn, turnOff, resync, askPermission } from "./push.js";
 import { approvalPings } from "./notify.js";
-import { seasonInfo, snowWanted, setSnow, syncSnow, hideGreeting, burst } from "./season.js";
+import { seasonInfo, snowWanted, setChurchSeasonal, syncSnow, hideGreeting, burst } from "./season.js";
 import { withVan, profilesForDay, findVan, VAN_CHECKS } from "./van.js";
 
 const root = document.getElementById("app");
@@ -38,7 +38,9 @@ function render() {
   S.todayISO = toISO(S.now);
   // Christmas look, Dec 1 - Jan 6 (turns itself off afterwards).
   // Seasonal look (turns itself on and off by the church calendar; see season.js).
-  S.seasonInfo = seasonInfo(S.now);
+  setChurchSeasonal(S.settings?.seasonal_effects);
+  S.seasonInfo = S.settings?.seasonal_effects === false ? null : seasonInfo(S.now);
+  S.seasonComing = seasonInfo(S.now); // what the season would be (for the leaders' switch)
   S.season = S.seasonInfo?.look || null;
   if (S.season) document.documentElement.dataset.season = S.season; else delete document.documentElement.dataset.season;
   syncSnow(S.seasonInfo && snowWanted() ? S.seasonInfo.ambient : null);
@@ -67,7 +69,7 @@ const celebrate = () => setTimeout(() => burst(S.seasonInfo?.burst), 120);
 // After anything that may notify someone, ask the sender to deliver what's waiting (a moment later,
 // so several quick changes go out together). Clicks that only look at things don't.
 const READ_ONLY = new Set(["home", "demo-start", "goto-signin", "reg-back", "reg-role", "signin-reset", "tab", "pick-sunday", "copy",
-  "export-people", "export-backup", "view-plan", "hide-plan", "copy-from", "reset-driver-msg", "toggle-snow", "hide-greeting", "edit", "edit-cancel", "refresh-now", "push-later", "viewas", "signout"]);
+  "export-people", "export-backup", "view-plan", "hide-plan", "copy-from", "reset-driver-msg", "hide-greeting", "edit", "edit-cancel", "refresh-now", "push-later", "viewas", "signout"]);
 let flushTimer = null;
 function flushSoon() {
   if (!S.session || typeof store?.flushPush !== "function") return;
@@ -176,6 +178,7 @@ async function autoUpdatePlan() {
 }
 
 async function load() {
+  S.settings = await store.appSettings().catch(() => ({}));
   S.services = await store.services();
   setServices(S.services);
   S.sundays = upcomingDays(CONFIG.weeksAhead, new Date());
@@ -539,7 +542,12 @@ const actions = {
     S.remindResult = { group: d.group, sent: Number(sent) || 0, others: list.filter((p) => !on.has(p.id)) };
   },
   async "van-receipt"(d) { await store.vanLogReceipt(d.id); await reload(); say("Receipt marked as given to the secretary."); },
-  "toggle-snow"() { setSnow(!snowWanted()); },
+  async "seasonal-set"(d) {
+    const on = d.to === "on";
+    await store.setAppSetting("seasonal_effects", on);
+    S.settings = { ...(S.settings || {}), seasonal_effects: on };
+    say(on ? "The seasonal look is on for everyone." : "The seasonal look is off for everyone.");
+  },
   "hide-greeting"() { hideGreeting(S.now); },
   async "push-off"() { S.push = await turnOff(store); say("Notifications turned off for this device."); },
   "push-later"() { S.pushLater = true; try { localStorage.setItem("cgc-push-later", "1"); } catch {} say("No problem. You can turn notifications on any time from My details."); },
@@ -1023,6 +1031,7 @@ window.addEventListener("focus", () => refreshNow());
       const { createLiveStore } = await import("./store-live.js");
       store = await createLiveStore(CONFIG);
     }
+    S.settings = await store.appSettings().catch(() => ({})); // the seasonal look, even before signing in
     await store.init(() => guarded(async () => { S.session = store.session(); if (S.session) await reload(); }));
     S.session = store.session();
     if (S.session) { await reload(); S.lastSync = new Date(); }

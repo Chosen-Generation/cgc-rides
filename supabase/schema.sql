@@ -1172,6 +1172,31 @@ language sql stable security definer set search_path = public, pg_temp as $$
      or exists (select 1 from mine)
 $$;
 
+-- ---------------------------------------------------------------- app settings
+-- Church-wide switches leaders control from the app (e.g. the seasonal look). Everyone may read
+-- them (even before signing in, for the welcome page); only leaders change them, via set_app_setting.
+create table if not exists app_settings (
+  key        text primary key,
+  value      jsonb not null,
+  updated_at timestamptz not null default now(),
+  updated_by text
+);
+alter table app_settings enable row level security;
+drop policy if exists app_settings_read on app_settings;
+create policy app_settings_read on app_settings for select using (true);
+
+create or replace function set_app_setting(p_key text, p_value jsonb)
+returns text
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not is_leader() then raise exception 'Only leaders can change this.'; end if;
+  if p_key not in ('seasonal_effects') then raise exception 'Unknown setting.'; end if;
+  insert into app_settings (key, value, updated_at, updated_by)
+  values (p_key, p_value, now(), (select full_name from profiles where user_id = auth.uid()))
+  on conflict (key) do update set value = excluded.value, updated_at = now(), updated_by = excluded.updated_by;
+  return 'ok';
+end $$;
+
 -- ---------------------------------------------------------------- removing a person
 -- The leader can remove a rider or driver (for example a test name). Their requests, weekly
 -- availability, ride assignments, waitlist entries, alerts and consent records go with them.
@@ -1228,3 +1253,4 @@ grant execute on all functions in schema public to authenticated;
 grant select, insert, update, delete on push_subs, push_queue to service_role;
 revoke execute on function claim_push() from authenticated, public, anon;
 grant execute on function claim_push() to service_role;
+grant select on app_settings to anon, authenticated;

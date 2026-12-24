@@ -11,7 +11,7 @@ import { driverIssue } from "./matching.js";
 import { groupCars } from "./planner.js";
 import { findVan, vanDriverFor, vanShiftFor, profilesForDay, withVan, VAN_MAX_SEATS, VAN_CHECKS, FUEL_LEVELS } from "./van.js";
 import * as T from "./texts.js";
-import { greetingHidden, snowWanted } from "./season.js";
+import { greetingHidden } from "./season.js";
 
 export const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -85,7 +85,7 @@ export function shell(S, inner) {
     ${xmas ? `<div class="lights" aria-hidden="true"></div>` : ""}
   </header>
   <main>${S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : ""}${S.error ? banner("err", esc(S.error)) : ""}${seasonal ? christmasGreeting(S) : ""}${inner}</main>
-  <footer>${esc(S.config.churchName)} · Sunday service ${esc(fmtMin(toMin(S.config.service.time)))}${seasonal ? ` · <button class="btn link" type="button" data-act="toggle-snow">${snowWanted() ? "Turn seasonal effects off" : "Turn seasonal effects on"}</button>` : ""}</footer>`;
+  <footer>${esc(S.config.churchName)} · Sunday service ${esc(fmtMin(toMin(S.config.service.time)))}</footer>`;
 }
 
 // A Christmas greeting at the top (Dec 1 - Jan 6), with the season's special services. Hideable.
@@ -1020,6 +1020,16 @@ function serviceForm(S) {
   </form>`;
 }
 
+// Leaders: the church-wide switch for the seasonal look.
+function seasonalSwitch(S) {
+  const coming = S.seasonComing;
+  const on = S.settings?.seasonal_effects !== false;
+  const name = coming ? { christmas: "Christmas", newyear: "New Year", thanksgiving: "Thanksgiving", easter: "Easter" }[coming.key] : null;
+  return `<article class="card soft"><h3>Seasonal look</h3>
+    <p class="small">${name ? `It's ${esc(name)} season: ` : ""}${on ? "the seasonal look is <strong>on</strong> for everyone" : "the seasonal look is <strong>off</strong> for everyone"}. It covers the greeting card, the lights and snow (or leaves), the Santa hat and the short bursts when someone asks for a ride. It turns itself on and off with the church calendar (Christmas, New Year, Thanksgiving, Easter); this switch overrides it.</p>
+    ${btn(on ? "Turn off for everyone" : "Turn on for everyone", "seasonal-set", { to: on ? "off" : "on" }, on ? "" : "primary")}</article>`;
+}
+
 function servicesTab(S) {
   const days = upcomingDays(8, S.now);
   const rows = days.map((day) => {
@@ -1039,6 +1049,7 @@ function servicesTab(S) {
     <h3>Next 8 weeks</h3>
     <ul class="plain">${rows}</ul>
     <p class="small muted">After a change, send the announcement from the Texts tab to the Chosen group chat.</p>
+    ${seasonalSwitch(S)}
   </section>`;
 }
 

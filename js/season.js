@@ -2,7 +2,6 @@
 // time) and off again afterwards; nobody has to remember. Each person can turn the snow off on
 // their phone, and it never runs for people who've asked their phone for less motion.
 
-const SNOW_KEY = "cgc-snow";
 const GREETING_KEY = "cgc-xmas-greeting-hidden";
 
 // The church calendar, with a look, a gentle background effect and a short "burst" for happy moments:
@@ -44,9 +43,13 @@ const store = {
 };
 const reducedMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } };
 
-/** Snow, leaves and bursts: on unless this person turned them off or asked their phone for less motion. */
-export const snowWanted = () => store.get(SNOW_KEY) !== "off" && !reducedMotion();
-export function setSnow(on) { store.set(SNOW_KEY, on ? null : "off"); }
+// The leaders' church-wide switch (Services tab). Movement never runs for people who asked their
+// phone for less motion.
+let churchOn = true;
+export function setChurchSeasonal(on) { churchOn = on !== false; }
+export const seasonalOn = () => churchOn;
+/** Snow, leaves and bursts. */
+export const snowWanted = () => churchOn && !reducedMotion();
 const greetKey = (date) => `${seasonInfo(date)?.key || "none"}-${seasonYear(date)}`;
 export const greetingHidden = (date = new Date()) => store.get(GREETING_KEY) === greetKey(date);
 export function hideGreeting(date = new Date()) { store.set(GREETING_KEY, greetKey(date)); }

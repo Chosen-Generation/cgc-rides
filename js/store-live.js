@@ -260,6 +260,15 @@ export async function createLiveStore(config, { createClient } = {}) {
     async resolveAlert(id) { fail(await from("alerts").update({ resolved: true }).eq("id", id)); },
 
     // ---- services
+    /** Church-wide settings leaders control (e.g. { seasonal_effects: false }). {} before the 24 Dec update. */
+    async appSettings() {
+      const res = await from("app_settings").select("key,value");
+      return res.error ? {} : Object.fromEntries(res.data.map((r) => [r.key, r.value]));
+    },
+    async setAppSetting(key, value) {
+      const res = await sb.rpc("set_app_setting", { p_key: key, p_value: value });
+      if (res.error) throw new Error(/function|schema cache|does not exist/i.test(res.error.message) ? "This switch needs the 24 Dec database update first (ask the supervisor to run it in Supabase)." : res.error.message);
+    },
     async services() {
       const res = await from("services").select("*").gte("service_date", new Date(Date.now() - 86400000).toISOString().slice(0, 10)).order("service_date");
       if (res.error) return []; // before the services database update
