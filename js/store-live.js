@@ -103,12 +103,19 @@ export async function createLiveStore(config, { createClient } = {}) {
       const me = await this.getMe();
       const res = await from("driver_weeks").select("*").eq("driver_id", me.id);
       fail(res);
-      return res.data.map((w) => ({ driverId: w.driver_id, sunday: w.sunday, available: w.available, note: w.note, vanOk: !!w.van_ok }));
+      return res.data.map((w) => ({ driverId: w.driver_id, sunday: w.sunday, available: w.available, note: w.note, vanOk: !!w.van_ok, seats: w.seats ?? null }));
     },
     /** Offer (or not) to drive the church van on a day. `available` keeps their own-car answer as it is. */
     async setVanOffer(sunday, ok, available) {
       const me = await this.getMe();
       fail(await from("driver_weeks").upsert({ driver_id: me.id, sunday, available: !!available, van_ok: !!ok }, { onConflict: "driver_id,sunday" }));
+    },
+    /** Seats free for one day only (null = back to their usual number). */
+    async setDaySeats(sunday, seats, available) {
+      const me = await this.getMe();
+      const res = await from("driver_weeks").upsert({ driver_id: me.id, sunday, available: !!available, seats }, { onConflict: "driver_id,sunday" });
+      if (res.error && /seats/.test(res.error.message || "")) throw new Error("This needs a quick database update first. Ask the leader to run the latest update.");
+      fail(res);
     },
     async setAvailability(sunday, available, note = null) {
       const me = await this.getMe();
@@ -175,7 +182,7 @@ export async function createLiveStore(config, { createClient } = {}) {
       return {
         profiles: pr.data.map(profileFromRow),
         requests: rq.data.map(requestFrom),
-        weeks: wk.data.map((w) => ({ driverId: w.driver_id, sunday: w.sunday, available: w.available, note: w.note, vanOk: !!w.van_ok })),
+        weeks: wk.data.map((w) => ({ driverId: w.driver_id, sunday: w.sunday, available: w.available, note: w.note, vanOk: !!w.van_ok, seats: w.seats ?? null })),
         plans,
         alerts: al.data.map((a) => ({ id: a.id, kind: a.kind, sunday: a.sunday, driverId: a.driver_id, riderId: a.rider_id, message: a.message, resolved: a.resolved, createdAt: a.created_at })),
         consentLog: cl.data.map((c) => ({ profileId: c.profile_id, kind: c.kind, wording: c.wording, at: c.at })),

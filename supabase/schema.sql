@@ -266,6 +266,10 @@ create table if not exists van_shifts (
 alter table profiles add column if not exists van_willing boolean not null default false;
 alter table driver_weeks add column if not exists van_ok boolean not null default false;
 
+-- Seats for one day: a driver can have fewer (or more) seats free for one service, e.g. a car seat
+-- or luggage that day. Empty means their usual number from their profile.
+alter table driver_weeks add column if not exists seats int check (seats is null or (seats >= 0 and seats <= 14));
+
 -- The van logbook: the van driver fills in a short check before driving and after parking.
 -- Kilometres, fuel and any damage are recorded with who drove and when, so a problem can be
 -- traced to when it first appeared (protecting whoever drove it properly).
@@ -749,7 +753,9 @@ begin
   if exists (
     select 1 from (
       select driver_id, trip, sum(seats) c from assignments where plan_id = pid group by 1, 2) x
-    join profiles d on d.id = x.driver_id where x.c > d.seats
+    join profiles d on d.id = x.driver_id
+    left join driver_weeks w on w.driver_id = d.id and w.sunday = p_sunday
+    where x.c > case when d.is_vehicle then d.seats else coalesce(w.seats, d.seats) end
   ) then
     raise exception 'A car has more people than seats (counting everyone coming with each rider).';
   end if;

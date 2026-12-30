@@ -6,7 +6,7 @@ import { isConfirmed } from "./geo.js";
 import { fmtDate, fmtMin, toMin, toISO as toISODate } from "./dates.js";
 import { serviceFor, isClosedFor, cutoffLabel, timeLabel, dayLabel, changedServices, isSunday, upcomingDays } from "./services.js";
 const isClosed = (day, now) => isClosedFor(day, now);
-import { driverAvailable, DRIVER_STATUS_TEXT, CONSENT_WORDING, daysLeft, isDriver } from "./models.js";
+import { driverAvailable, seatsFor, asDriver, DRIVER_STATUS_TEXT, CONSENT_WORDING, daysLeft, isDriver } from "./models.js";
 import { driverIssue } from "./matching.js";
 import { groupCars } from "./planner.js";
 import { findVan, vanDriverFor, vanShiftFor, profilesForDay, withVan, VAN_MAX_SEATS, VAN_CHECKS, FUEL_LEVELS } from "./van.js";
@@ -371,6 +371,7 @@ export function driverView(S) {
     let body = svc.cancelled ? `<p class="muted">There's no service this day.</p>` : `<p>${avail ? badge("You're driving", "ok") : badge(svc.special ? "Can you drive?" : "Not driving", svc.special ? "gold" : "muted")}
       ${btn(avail ? `I can't drive ${what}` : `I can drive ${what}`, "toggle-avail", { sunday, to: avail ? "no" : "yes" }, avail ? "ghost" : (svc.special ? "primary" : "ghost"))}</p>
       ${svc.special && !avail ? `<p class="small muted">This is a special service. Tap the button if you can give rides for it.</p>` : ""}`;
+    if (avail && !svc.cancelled) body += daySeatsBox(me, S.weeks, sunday);
     if (!svc.cancelled && me.vanWilling && me.status === "cleared") {
       const vanOk = !!(S.weeks || []).find((w) => w.sunday === sunday && w.vanOk);
       body += `<p class="small">${vanOk ? badge("🚐 Offered to drive the van", "ok") : ""} ${btn(vanOk ? "I can't drive the van this day" : "🚐 I can drive the church van this day", "van-offer", { sunday, to: vanOk ? "no" : "yes" }, "link")}</p>`;
@@ -425,12 +426,24 @@ export function driverView(S) {
 // ---------------------------------------------------------------- leader
 
 // People as they read on the selected day (the church van shows who drives it).
+/** Seats free this day: their usual number unless they change it for this one day. */
+function daySeatsBox(me, weeks, sunday) {
+  const usual = Number(me.seats ?? 0);
+  const n = Number(seatsFor(me, weeks, sunday) ?? 0);
+  const changed = n !== usual;
+  const minus = n > 1 ? btn("−", "day-seats", { sunday, to: n - 1 }, "ghost small-btn") : "";
+  const plus = n < 14 ? btn("+", "day-seats", { sunday, to: n + 1 }, "ghost small-btn") : "";
+  return `<div class="dayseats"><span>Seats free this day: <strong>${esc(n)}</strong> ${changed ? badge("changed for this day", "gold") : `<span class="small muted">(your usual)</span>`}</span>
+    <span class="row">${minus}${plus}${changed ? btn(`Back to ${usual}`, "day-seats", { sunday, to: "usual" }, "link") : ""}</span></div>
+    <p class="small muted">${changed ? `Only this day changes. Other services stay at your usual ${esc(usual)}.` : "Less room this time (a car seat, luggage, someone else riding)? Change it for this day only."}${" "}Change your usual number in My details.</p>`;
+}
+
 function ridersMap(S) { return new Map(profilesForDay(S.data, S.sunday).map((p) => [p.id, p])); }
 
 function carOptions(S, sunday) {
   const weeks = S.data.weeks;
   const out = [];
-  for (const d of withVan(S.data.profiles.filter(isDriver).map((p) => ({ ...p, available: driverAvailable(p, weeks, sunday) })), S.data, sunday)) {
+  for (const d of withVan(S.data.profiles.filter(isDriver).map((p) => asDriver(p, weeks, sunday)), S.data, sunday)) {
     if (driverIssue(d, sunday)) continue;
     out.push({ value: `${d.id}|1`, label: `${d.name} · trip 1`, d, trip: 1 });
     if (d.secondTrip) out.push({ value: `${d.id}|2`, label: `${d.name} · trip 2`, d, trip: 2 });
@@ -594,7 +607,8 @@ function planTab(S) {
   const cardsData = groupCars(pv.assignments, S.data.profiles);
   const tripMeta = new Map((pv.trips || []).map((t) => [`${t.driverId}|${t.trip}`, t]));
   html += cardsData.map((car) => {
-    const d = people.get(car.driverId);
+    const dp = people.get(car.driverId);
+    const d = dp && !dp.isVehicle ? { ...dp, seats: seatsFor(dp, S.data.weeks, sunday) } : dp;
     const meta = tripMeta.get(`${car.driverId}|${car.trip}`);
     return `<article class="card car"><header><h3>${esc(d?.name || "Driver")}${car.trip > 1 ? " · trip 2" : ""}</h3>
       <span class="small muted">${car.stops.reduce((n, s) => n + (s.seats ?? 1), 0)}/${esc(d?.seats ?? "?")} seats${d?.vehicle ? ` · ${esc(d.vehicle)}` : ""}${meta ? ` · leaves ${esc(fmtMin(meta.departMin))} · arrives ${esc(fmtMin(meta.arriveMin))}` : car.stops[0]?.departMin != null ? ` · leaves ${esc(fmtMin(car.stops[0].departMin))} · arrives ${esc(fmtMin(car.stops[0].arriveMin))}` : ""}</span></header>
