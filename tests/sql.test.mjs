@@ -222,6 +222,26 @@ test("a leader who also drives can be given riders, sees their route, and can sa
   assert.equal(n[0].n, 1);
 });
 
+test("a driver can change their seats for one day only; the plan checks that day's number", async () => {
+  const day = sundayInDays(21);
+  const a = (r, d, extra = {}) => ({ riderId: P[r], driverId: P[d], trip: 1, order: 0, pickupMin: 620, readyByMin: 615, arriveMin: 690, ...extra });
+  const two = JSON.stringify([a("r1", "d1"), a("r2", "d1", { order: 1 })]);
+  await db.exec("update profiles set seats=3 where id='" + P.d1 + "'");
+  // Only 1 seat free that day: two riders don't fit.
+  await as("d1", () => db.query("insert into driver_weeks (driver_id, sunday, available, seats) values ($1,$2,true,1) on conflict (driver_id, sunday) do update set seats = excluded.seats", [P.d1, day]));
+  await assert.rejects(() => as("leader", () => db.query("select save_plan($1,'draft','{}',$2,'[]')", [day, two])), /more people than seats/);
+  // Back to usual (empty): fits again. Other days were never affected.
+  await as("d1", () => db.query("update driver_weeks set seats = null where driver_id=$1 and sunday=$2", [P.d1, day]));
+  await as("leader", () => db.query("select save_plan($1,'draft','{}',$2,'[]')", [day, two]));
+  // A day with more room than usual is allowed too.
+  await db.exec("update profiles set seats=1 where id='" + P.d1 + "'");
+  await as("d1", () => db.query("update driver_weeks set seats = 2 where driver_id=$1 and sunday=$2", [P.d1, day]));
+  await as("leader", () => db.query("select save_plan($1,'draft','{}',$2,'[]')", [day, two]));
+  await db.exec("update profiles set seats=3 where id='" + P.d1 + "'");
+  await assert.rejects(() => as("d1", () => db.query("update driver_weeks set seats = 20 where driver_id=$1 and sunday=$2", [P.d1, day])), /check/);
+  await as("leader", () => db.query("select save_plan($1,'draft','{}','[]','[]')", [day]));
+});
+
 test("the leader can remove a test person; their rides go and the plan goes back to draft", async () => {
   const asg = (riderId, driverId, order = 0) => ({ riderId, driverId, trip: 1, order, seats: 1, pickupMin: 620, readyByMin: 615, arriveMin: 690 });
   // a rider is removed
@@ -697,3 +717,4 @@ test("app settings: everyone can read; only leaders change the seasonal look", a
   const rows = await as("vr", () => q("select key, value from app_settings"));
   assert.deepEqual(rows.map((r) => [r.key, r.value]), [["seasonal_effects", false]]);
 });
+

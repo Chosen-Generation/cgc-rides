@@ -9,7 +9,7 @@ const fmtMinLabel = (hhmm) => fmtMin(toMin(hhmm));
 import { confirmAddress, suggestAddresses, refineSuggestions, normalizePhone, normalizePostal, isConfirmed, houseNumberOf, inSaskatoon, reverseLookup, locateStreet, nearestNeighbourhood, haversineKm } from "./geo.js";
 import { driverIssue } from "./matching.js";
 import { draftPlan, recompute, applyMove, reassignDriver, sundayPeople, rankHelpers } from "./planner.js";
-import { driverAvailable, CONSENT_WORDING, isDriver } from "./models.js";
+import { driverAvailable, asDriver, CONSENT_WORDING, isDriver } from "./models.js";
 import { shell, landingView, signInView, demoPickerView, roleView, esc, remindGroups, REMIND, notAskedYet } from "./views.js";
 import { lastMinuteBroadcast } from "./texts.js";
 import { setServices, upcomingDays, configFor, serviceFor, dayLabel as dayLabelFor, cutoffLabel as cutoffFor } from "./services.js";
@@ -111,7 +111,7 @@ async function resolveChurch() {
 }
 
 function excludedFor(sunday) {
-  const drivers = withVan(S.data.profiles.filter(isDriver).map((d) => ({ ...d, available: driverAvailable(d, S.data.weeks, sunday) })), S.data, sunday);
+  const drivers = withVan(S.data.profiles.filter(isDriver).map((d) => asDriver(d, S.data.weeks, sunday)), S.data, sunday);
   return drivers.map((d) => ({ name: d.name, reason: driverIssue(d, sunday) })).filter((e) => e.reason);
 }
 
@@ -361,6 +361,12 @@ const actions = {
     say(d.to === "yes" ? "Thank you! The leaders can see you've offered to drive the church van that day." : "Noted: you're not offering to drive the van that day.");
   },
   async "toggle-avail"(d) { await store.setAvailability(d.sunday, d.to === "yes"); await reload(); },
+  async "day-seats"(d) {
+    const n = d.to === "usual" ? null : Math.max(0, Math.min(14, Number(d.to)));
+    await store.setDaySeats(d.sunday, n, driverAvailable(S.me, S.weeks, d.sunday));
+    await reload();
+    say(n == null ? "Back to your usual number of seats for this day." : `Saved: ${n} seat${n === 1 ? "" : "s"} free for this day.`);
+  },
   async "cant-make-it"(d) {
     if (!confirm("Tell the leader you can't drive on " + fmtDate(d.sunday) + "? Your riders will be moved to other drivers.")) return;
     await store.cantMakeIt(d.sunday); await reload(); say("The leader has been told. Thank you for letting us know.");

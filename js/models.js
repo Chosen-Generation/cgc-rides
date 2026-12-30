@@ -42,7 +42,16 @@ export function driverAvailable(driver, weeks, day) {
 /** A driver is a driver by role, or a leader who has set themselves up to drive too. */
 export const isDriver = (p) => p.role === "driver" || (p.role === "leader" && p.status === "cleared" && p.seats > 0);
 
-export const asDriver = (p, weeks, sunday) => ({ ...p, available: driverAvailable(p, weeks, sunday) });
+/**
+ * Seats a driver has free on one day: their own number for that day if they changed it,
+ * otherwise their usual number from My details.
+ */
+export function seatsFor(driver, weeks, day) {
+  const w = (weeks || []).find((x) => x.driverId === driver.id && x.sunday === day);
+  return w && w.seats != null ? w.seats : driver.seats;
+}
+
+export const asDriver = (p, weeks, sunday) => ({ ...p, usualSeats: p.seats, seats: p.isVehicle ? p.seats : seatsFor(p, weeks, sunday), available: driverAvailable(p, weeks, sunday) });
 
 /** Same rules the database enforces on save_plan, so the demo behaves like the real thing. */
 export function validatePlan({ profilesById, sunday, assignments }) {

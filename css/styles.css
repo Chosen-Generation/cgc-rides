@@ -140,3 +140,8 @@ canvas.snow{position:fixed;inset:0;pointer-events:none;z-index:4}
 canvas.burst{position:fixed;inset:0;pointer-events:none;z-index:6}
 .xmas.xmas-thanksgiving{background:linear-gradient(135deg,#8C4A1E,#B5651D)}
 .xmas.xmas-easter{background:linear-gradient(135deg,#6C5A9E,#8E7CC3)}
+
+/* Seats for one day */
+.dayseats { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin: .5rem 0 .2rem; }
+.dayseats .row { gap: .4rem; align-items: center; }
+.btn.small-btn { min-width: 2.6rem; padding: .35rem .7rem; font-size: 1.15rem; line-height: 1; }

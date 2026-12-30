@@ -113,6 +113,12 @@ export function createDemoStore({ now = () => new Date() } = {}) {
       if (ex) Object.assign(ex, { vanOk: !!ok });
       else db.weeks.push({ driverId: m.id, sunday, available: !!available, note: null, vanOk: !!ok });
     },
+    async setDaySeats(sunday, seats, available) {
+      const m = me();
+      const ex = db.weeks.find((w) => w.driverId === m.id && w.sunday === sunday);
+      if (ex) ex.seats = seats;
+      else db.weeks.push({ driverId: m.id, sunday, available: !!available, note: null, seats });
+    },
     async setAvailability(sunday, available, note = null) {
       const m = me();
       const ex = db.weeks.find((w) => w.driverId === m.id && w.sunday === sunday);
